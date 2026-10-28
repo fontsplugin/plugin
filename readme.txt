@@ -4,10 +4,10 @@ Tags: google fonts, fonts, typography, adobe fonts, custom fonts
 Donate link: https://fontsplugin.com/#pricing
 Requires at least: 4.0
 Tested up to: 7.1
-Stable tag: 4.2.2
+Stable tag: 4.2.3
 License: GPLv2 or later
 
-The #1 fonts plugin for WordPress. 1,400+ Google Fonts, Adobe Fonts and your own font files. Live preview, no code required.
+The #1 fonts plugin for WordPress. 1,900+ Google Fonts, Adobe Fonts and your own font files. Live preview, no code required.
 
 == Description ==
 
@@ -25,7 +25,7 @@ Fonts Plugin lets you apply different fonts to different parts of your website. 
 
 Fonts Plugin gives you three ways to get fonts onto your site.
 
-* **[Google Fonts](https://fontsplugin.com/?utm_source=wporg&utm_medium=readme&utm_campaign=intro)**: over 1,400 typefaces, all free for personal and commercial use.
+* **[Google Fonts](https://fontsplugin.com/?utm_source=wporg&utm_medium=readme&utm_campaign=intro)**: over 1,900 typefaces, all free for personal and commercial use.
 
 * **[Adobe Fonts](https://docs.fontsplugin.com/integrations/adobe-fonts) (Typekit)**: connect your Adobe Creative Cloud subscription and use any typeface from your kit.
 
@@ -36,7 +36,7 @@ Whether you need a sans-serif for a corporate site or a serif for a blog, you ca
 = Free Features =
 
 * Live Customizer preview: see fonts on your real site before saving
-* 1,400+ Google Fonts (the [complete library](https://fonts.google.com), always current)
+* 1,900+ Google Fonts (the [complete library](https://fonts.google.com), always current)
 * Adobe Fonts (Typekit) integration
 * Upload custom fonts: .ttf, .otf, .woff and .woff2
 * Works with any WordPress theme, no coding required
