@@ -95,10 +95,18 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 					return $this->preview;
 				},
 				'wp_next_scheduled'                => function ( $hook, $args ) {
-					return in_array( array( $hook, $args ), $this->events, true );
+					foreach ( $this->events as $event ) {
+						if ( array( $hook, $args ) === array( $event[0], $event[1] ) ) {
+							return $event[2];
+						}
+					}
+					return false;
 				},
 				'wp_schedule_single_event'         => function ( $time, $hook, $args ) {
-					$this->events[] = array( $hook, $args );
+					$this->events[] = array( $hook, $args, $time );
+				},
+				'wp_clear_scheduled_hook'          => function () {
+					$this->events = array();
 				},
 				'wp_remote_get'                    => function () {
 					++$this->requests;
@@ -298,6 +306,59 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 		$this->assertTrue( $fonts->refresh_stored_css( self::URL ) );
 		$this->assertSame( 1, $this->requests );
 		$this->assertTrue( $fonts->refresh_stored_css( self::URL ) );
+	}
+
+	/**
+	 * Load a page with a refresh that has been waiting, and report whether it runs at the end.
+	 *
+	 * @param int $waiting Seconds the refresh has been waiting.
+	 * @return bool
+	 */
+	private function visit_with_waiting_refresh( $waiting ) {
+		$this->visit();
+		$this->events[0][2] = time() - $waiting;
+		$this->visit();
+
+		$this->assertSame( 0, $this->requests, 'Google is not contacted while the page is being built.' );
+		return false !== has_action( 'shutdown', array( OGF_Fonts::get_instance(), 'refresh_overdue_css' ) );
+	}
+
+	/**
+	 * Where scheduled tasks don't run, an overdue refresh is done after the page.
+	 */
+	public function test_overdue_refresh_runs_after_the_page() {
+		$this->assertTrue( $this->visit_with_waiting_refresh( 11 * 60 ) );
+
+		OGF_Fonts::get_instance()->refresh_overdue_css();
+		OGF_Fonts::get_instance()->refresh_overdue_css();
+
+		$this->assertSame( 1, $this->requests );
+		$this->assertCount( 0, $this->events );
+		$this->assertStringContainsString( self::CSS, $this->visit() );
+	}
+
+	/**
+	 * Scheduled tasks get ten minutes to do the refresh themselves.
+	 */
+	public function test_recent_refresh_is_left_to_scheduled_tasks() {
+		$this->assertFalse( $this->visit_with_waiting_refresh( 9 * 60 ) );
+		$this->assertCount( 1, $this->events );
+	}
+
+	/**
+	 * A failed overdue refresh still waits five minutes before it is tried again.
+	 */
+	public function test_failed_overdue_refresh_waits_before_retrying() {
+		$this->response = false;
+		$this->visit_with_waiting_refresh( 11 * 60 );
+		OGF_Fonts::get_instance()->refresh_overdue_css();
+
+		$this->assertSame( '', $this->visit() );
+		$this->assertCount( 0, $this->events );
+
+		$this->now += 301;
+		$this->visit();
+		$this->assertCount( 1, $this->events );
 	}
 
 	/**
