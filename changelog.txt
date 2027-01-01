@@ -1,6 +1,6 @@
 = 4.2.4 =
 
-* Fix: Google Fonts CSS is now refreshed in the background, so visitors no longer wait for Google.
+* Fix: Stored Google Fonts CSS is now refreshed in the background, so visitors no longer wait for a daily update.
 * Fix: A failed request to Google no longer stops Google Fonts loading for up to 24 hours.
 * Fix: Saved font weights show correctly after refreshing the settings page, and are no longer lost on the next save (Pro).
 * Fix: Changing the font in the Fonts Plugin block now resets the font weight.
