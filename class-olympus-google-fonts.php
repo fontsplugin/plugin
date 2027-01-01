@@ -22,6 +22,7 @@ class Olympus_Google_Fonts {
 		$this->load_textdomain();
 
 		add_action( 'ogf_inline_styles', array( $this, 'enqueue' ), 0 );
+		add_action( 'ogf_refresh_font_css', array( $this, 'refresh_font_css' ) );
 		add_filter( 'wp_resource_hints', array( $this, 'resource_hints' ), 10, 2 );
 		add_action( 'customize_controls_enqueue_scripts', array( $this, 'customize_controls_enqueue' ), 100 );
 		add_action( 'customize_preview_init', array( $this, 'customize_preview_enqueue' ) );
@@ -154,8 +155,19 @@ class Olympus_Google_Fonts {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSS is stored/retrieved safely.
 			echo $css;
 		} else {
-			echo "@import url('" . esc_url( $url ) . "');" . PHP_EOL;
+			// Entities aren't decoded inside <style>, so restore the ampersands.
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped with esc_url().
+			echo "@import url('" . str_replace( '&#038;', '&', esc_url( $url ) ) . "');" . PHP_EOL;
 		}
+	}
+
+	/**
+	 * Refresh the stored Google Fonts CSS in the background.
+	 *
+	 * @param string $url The Google Fonts URL.
+	 */
+	public function refresh_font_css( $url ) {
+		OGF_Fonts::get_instance()->refresh_stored_css( $url );
 	}
 
 	/**
