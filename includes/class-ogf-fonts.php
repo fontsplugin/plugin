@@ -26,6 +26,13 @@ class OGF_Fonts {
 	public $choices = array();
 
 	/**
+	 * The URL of an overdue CSS refresh to do at the end of this request.
+	 *
+	 * @var string
+	 */
+	private $overdue_url = '';
+
+	/**
 	 * Single instance of the class.
 	 *
 	 * @var OGF_Fonts|null
@@ -258,7 +265,7 @@ class OGF_Fonts {
 	/**
 	 * Get the stored CSS for the URL provided.
 	 *
-	 * This never contacts Google itself, so visitors never wait for it. If the CSS is
+	 * This never contacts Google itself, so the page never waits for it. If the CSS is
 	 * missing or more than a day old, a background refresh is scheduled.
 	 *
 	 * @param string $url The Google Fonts URL.
@@ -287,6 +294,9 @@ class OGF_Fonts {
 	/**
 	 * Schedule a background refresh of the stored CSS, unless one is already waiting.
 	 *
+	 * Scheduled tasks don't run on every site. If the refresh is well overdue, it is
+	 * done at the end of this request instead.
+	 *
 	 * @param string $url The Google Fonts URL.
 	 */
 	private function schedule_refresh( $url ) {
@@ -295,9 +305,37 @@ class OGF_Fonts {
 			return;
 		}
 
-		if ( ! wp_next_scheduled( 'ogf_refresh_font_css', array( $url ) ) ) {
+		$scheduled = wp_next_scheduled( 'ogf_refresh_font_css', array( $url ) );
+
+		if ( ! $scheduled ) {
 			wp_schedule_single_event( time(), 'ogf_refresh_font_css', array( $url ) );
+		} elseif ( $scheduled < time() - 10 * MINUTE_IN_SECONDS ) {
+			$this->overdue_url = $url;
+			// WordPress sends the rest of the page at priority 1.
+			add_action( 'shutdown', array( $this, 'refresh_overdue_css' ), 100 );
 		}
+	}
+
+	/**
+	 * Do an overdue refresh once the page has been sent.
+	 */
+	public function refresh_overdue_css() {
+		if ( '' === $this->overdue_url ) {
+			return;
+		}
+
+		$url               = $this->overdue_url;
+		$this->overdue_url = '';
+
+		// Finish the visitor's request first, where the server supports it.
+		if ( function_exists( 'fastcgi_finish_request' ) ) {
+			fastcgi_finish_request();
+		} elseif ( function_exists( 'litespeed_finish_request' ) ) {
+			litespeed_finish_request();
+		}
+
+		wp_clear_scheduled_hook( 'ogf_refresh_font_css', array( $url ) );
+		$this->refresh_stored_css( $url );
 	}
 
 	/**
