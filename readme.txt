@@ -4,7 +4,7 @@ Tags: google fonts, fonts, typography, adobe fonts, custom fonts
 Donate link: https://fontsplugin.com/#pricing
 Requires at least: 4.0
 Tested up to: 7.1
-Stable tag: 4.2.3
+Stable tag: 4.2.4
 License: GPLv2 or later
 
 The #1 fonts plugin for WordPress. 1,900+ Google Fonts, Adobe Fonts and your own font files. Live preview, no code required.
