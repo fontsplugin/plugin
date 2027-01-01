@@ -275,7 +275,9 @@ class OGF_Fonts {
 		}
 
 		// The status is 'fresh' for a day after a success and 'failed' for five minutes after a failure.
-		if ( false === get_transient( 'ogf_external_font_status_' . $url_to_id ) ) {
+		// An object cache can drop the CSS before its status, so 'fresh' only counts if the CSS is there.
+		$status = get_transient( 'ogf_external_font_status_' . $url_to_id );
+		if ( false === $status || ( '' === $external_font_css && 'failed' !== $status ) ) {
 			$this->schedule_refresh( $url );
 		}
 

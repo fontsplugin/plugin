@@ -244,6 +244,38 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 	}
 
 	/**
+	 * An object cache can drop the CSS but keep its status. The CSS is fetched again straight away.
+	 */
+	public function test_css_evicted_while_fresh_is_fetched_again() {
+		$this->visit();
+		$this->run_background_jobs();
+		unset( $this->transients[ 'ogf_external_font_css_' . md5( self::URL ) ] );
+
+		$this->assertSame( '', $this->visit() );
+		$this->assertCount( 1, $this->events );
+
+		$this->run_background_jobs();
+		$this->assertStringContainsString( self::CSS, $this->visit() );
+	}
+
+	/**
+	 * With no CSS stored, the five-minute wait after a failure still applies.
+	 */
+	public function test_failure_with_no_cache_still_waits_five_minutes() {
+		$this->response = false;
+		$this->visit();
+		$this->run_background_jobs();
+
+		$this->now += 299;
+		$this->visit();
+		$this->assertCount( 0, $this->events );
+
+		$this->now += 2;
+		$this->visit();
+		$this->assertCount( 1, $this->events );
+	}
+
+	/**
 	 * Empty CSS stored by version 4.2.3 and earlier is ignored.
 	 */
 	public function test_empty_css_stored_by_earlier_versions_is_ignored() {
