@@ -1263,6 +1263,9 @@ class OGF_Admin_Page {
 	 */
 	private function render_font_loading_card( $font_id, $font, $is_pro ) {
 		$selected_weights = get_theme_mod( $font_id . '_weights', false );
+		if ( is_array( $selected_weights ) ) {
+			$selected_weights = array_map( 'strval', $selected_weights );
+		}
 		$disabled_subsets = $is_pro ? get_theme_mod( 'fpp_disable_subsets', array() ) : array();
 		if ( ! is_array( $disabled_subsets ) ) {
 			$disabled_subsets = array();
@@ -1279,7 +1282,7 @@ class OGF_Admin_Page {
 				<div class="ogf-fl-grid">
 					<?php foreach ( array_keys( $font['weights'] ) as $key ) : ?>
 						<?php
-						$is_selected = ! $selected_weights || ( is_array( $selected_weights ) && in_array( $key, $selected_weights, true ) );
+						$is_selected = ! $selected_weights || ( is_array( $selected_weights ) && in_array( (string) $key, $selected_weights, true ) );
 						$on_class    = $is_selected ? ' on' : '';
 						?>
 						<div class="ogf-fl-grid-row">
@@ -2003,6 +2006,7 @@ class OGF_Admin_Page {
 			$url       = $fonts->build_url();
 			$url_to_id = md5( $url );
 			delete_transient( 'ogf_external_font_css_' . $url_to_id );
+			delete_transient( 'ogf_external_font_status_' . $url_to_id );
 		}
 
 		if ( class_exists( 'FPP_Host_Google_Fonts_Locally' ) ) {

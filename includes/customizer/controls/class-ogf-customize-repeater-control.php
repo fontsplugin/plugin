@@ -41,6 +41,10 @@ class OGF_Customize_Repeater_Control extends WP_Customize_Control {
 		$default = json_decode( $this->setting->default );
 		// Get values (json format).
 		$values = $this->value();
+		if ( ! is_string( $values ) ) {
+			// The stored data is damaged, so start with an empty row.
+			$values = '';
+		}
 		// Decode values.
 		$json = json_decode( $values );
 		if ( ! is_array( $json ) ) {
@@ -71,7 +75,7 @@ class OGF_Customize_Repeater_Control extends WP_Customize_Control {
 				$this->iterate_array( $json );
 				?>
 				<input type="hidden" id="customizer-repeater-<?php echo esc_attr( $this->id ); ?>-collector" <?php esc_attr( $this->link() ); ?>
-				class="customizer-repeater-collector" value="<?php echo esc_textarea( $this->value() ); ?>"/>
+				class="customizer-repeater-collector" value="<?php echo esc_textarea( $values ); ?>"/>
 				<?php
 			}
 			?>
