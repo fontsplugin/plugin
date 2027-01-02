@@ -22,13 +22,14 @@ class Olympus_Google_Fonts {
 		$this->load_textdomain();
 
 		add_action( 'ogf_inline_styles', array( $this, 'enqueue' ), 0 );
+		add_action( 'ogf_refresh_font_css', array( $this, 'refresh_font_css' ) );
 		add_filter( 'wp_resource_hints', array( $this, 'resource_hints' ), 10, 2 );
 		add_action( 'customize_controls_enqueue_scripts', array( $this, 'customize_controls_enqueue' ), 100 );
 		add_action( 'customize_preview_init', array( $this, 'customize_preview_enqueue' ) );
 
 		add_filter( 'plugin_action_links_' . plugin_basename( OGF_DIR_PATH . 'olympus-google-fonts.php' ), array( $this, 'links' ) );
 
-		if ( ! defined( 'OGF_PRO' ) ) {
+		if ( ! ogf_is_pro_active() ) {
 			add_action( 'customize_register', array( $this, 'remove_pro_sections' ) );
 		}
 	}
@@ -38,7 +39,7 @@ class Olympus_Google_Fonts {
 	 */
 	public function constants() {
 		if ( ! defined( 'OGF_VERSION' ) ) {
-			define( 'OGF_VERSION', '4.1.3' );
+			define( 'OGF_VERSION', '4.2.4' );
 		}
 
 		if ( ! defined( 'OGF_DIR_PATH' ) ) {
@@ -82,17 +83,18 @@ class Olympus_Google_Fonts {
 		// Welcome notice class.
 		require_once OGF_DIR_PATH . 'includes/class-ogf-welcome.php';
 
-		// Reset class.
-		require_once OGF_DIR_PATH . 'includes/class-ogf-reset.php';
-		require_once OGF_DIR_PATH . 'includes/class-ogf-clear-cache.php';
+		// Disable WordPress core Font Library UI.
+		require_once OGF_DIR_PATH . 'includes/class-ogf-font-library.php';
 
 		// Classic Editor class.
 		require_once OGF_DIR_PATH . 'includes/class-ogf-classic-editor.php';
+		require_once OGF_DIR_PATH . 'includes/classic-editor-loader.php';
 
 		// News widget.
 		require_once OGF_DIR_PATH . 'includes/class-ogf-dashboard-widget.php';
 
 		// Admin sidebar page(s).
+		require_once OGF_DIR_PATH . 'admin/class-ogf-admin-page.php';
 		require_once OGF_DIR_PATH . 'admin/class-ogf-welcome-screen.php';
 	}
 
@@ -153,8 +155,19 @@ class Olympus_Google_Fonts {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSS is stored/retrieved safely.
 			echo $css;
 		} else {
-			echo "@import url('" . esc_url( $url ) . "');" . PHP_EOL;
+			// Entities aren't decoded inside <style>, so restore the ampersands.
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped with esc_url().
+			echo "@import url('" . str_replace( '&#038;', '&', esc_url( $url ) ) . "');" . PHP_EOL;
 		}
+	}
+
+	/**
+	 * Refresh the stored Google Fonts CSS in the background.
+	 *
+	 * @param string $url The Google Fonts URL.
+	 */
+	public function refresh_font_css( $url ) {
+		OGF_Fonts::get_instance()->refresh_stored_css( $url );
 	}
 
 	/**
@@ -233,7 +246,7 @@ class Olympus_Google_Fonts {
 
 		$links[] = $docs_link;
 
-		if ( ! defined( 'OGF_PRO' ) ) {
+		if ( ! ogf_is_pro_active() ) {
 			// Upgrade Link.
 			$pro_link = '<a href="https://fontsplugin.com/pro-upgrade/?utm_source=plugin&utm_medium=wpadmin&utm_campaign=upsell">' . esc_html__( 'Upgrade to Pro', 'olympus-google-fonts' ) . '</a>';
 

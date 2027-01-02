@@ -11,12 +11,6 @@ import { RichText, InspectorControls, BlockControls, AlignmentToolbar, PanelColo
 
 class GoogleFontsBlock extends Component {
 
-	componentDidUpdate( prevProps ) {
-		if ( this.props.attributes.fontID !== prevProps.attributes.fontID ) {
-			this.props.attributes.v = "0";
-		}
-	}
-
 	/**
 	 * Get font families for use in <select>.
 	 *
@@ -323,7 +317,7 @@ class GoogleFontsBlock extends Component {
 						type="string"
 						value={ fontID }
 						options={ fontOptions }
-						onChange={ ( value ) => setAttributes( { fontID: value } ) }
+						onChange={ ( value ) => setAttributes( { fontID: value, variant: '0' } ) }
 					/>
 					<SelectControl
 						label={ __( 'Font Variant', 'olympus-google-fonts' ) }

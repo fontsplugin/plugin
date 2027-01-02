@@ -6,7 +6,7 @@ on:
     tags:
       - "*"
   pull_request:
-    branches: [main, master, develop]
+    branches: [main, master, develop, 'release-*']
 
 jobs:
   # ============================================
@@ -179,7 +179,8 @@ jobs:
   # ============================================
   e2e-tests:
     name: E2E Tests
-    runs-on: ubuntu-latest
+    # Playwright 1.59 doesn't support the Ubuntu 26.04 image that ubuntu-latest now uses.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

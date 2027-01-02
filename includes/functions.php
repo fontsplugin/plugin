@@ -26,13 +26,24 @@ function ogf_get_custom_elements() {
 		return $cached;
 	}
 
-	$custom_selectors = json_decode( $theme_mod, true );
+	$custom_selectors = is_string( $theme_mod ) ? json_decode( $theme_mod, true ) : null;
 
-	foreach ( $custom_selectors as &$selector ) {
-		$selector['section'] = 'ogf_advanced__custom';
+	$cached = array();
+
+	// The stored data may be damaged, so skip anything that isn't a usable element.
+	if ( ! is_array( $custom_selectors ) ) {
+		return $cached;
 	}
 
-	$cached = $custom_selectors;
+	foreach ( $custom_selectors as $id => $selector ) {
+		if ( ! is_array( $selector ) || ! isset( $selector['selectors'] ) || ! is_string( $selector['selectors'] ) ) {
+			continue;
+		}
+
+		$selector['section'] = 'ogf_advanced__custom';
+		$cached[ $id ]       = $selector;
+	}
+
 	return $cached;
 }
 
@@ -243,7 +254,7 @@ function ogf_custom_fonts_unique() {
 			continue;
 		}
 		$seen_family[ $fam ] = true;
-		$new_fonts[ $key ]  = $fam;
+		$new_fonts[ $key ]   = $fam;
 	}
 
 	$cached = $new_fonts;
@@ -473,8 +484,17 @@ function ogf_is_elementor_activated() {
 }
 
 /**
+ * Check whether the Pro plugin is installed (regardless of license status).
+ *
+ * @return bool
+ */
+function ogf_is_pro_plugin_installed() {
+	return defined( 'FPP_VERSION' );
+}
+
+/**
  * Check if Fonts Plugin Pro is activated.
  */
 function ogf_is_fpp_activated() {
-	return function_exists( 'fonts_plugin_pro_init' );
+	return function_exists( 'fonts_plugin_pro_init' ) && ogf_is_pro_active();
 }
