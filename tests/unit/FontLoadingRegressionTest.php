@@ -39,6 +39,9 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 	/** @var int Number of requests made to Google. */
 	private $requests = 0;
 
+	/** @var int|null Seconds the last request to Google could take. */
+	private $timeout = null;
+
 	/** @var callable|null Runs during a request to Google. */
 	private $during_request = null;
 
@@ -108,8 +111,9 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 				'wp_clear_scheduled_hook'          => function () {
 					$this->events = array();
 				},
-				'wp_remote_get'                    => function () {
+				'wp_remote_get'                    => function ( $url, $args ) {
 					++$this->requests;
+					$this->timeout = $args['timeout'];
 					if ( $this->during_request ) {
 						call_user_func( $this->during_request );
 					}
@@ -160,17 +164,28 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 	}
 
 	/**
-	 * With nothing cached, the visitor gets the fallback and the fetch happens in the background.
+	 * With nothing cached, the first visitor's page fetches the CSS and uses it.
 	 */
-	public function test_no_cache_uses_fallback_and_schedules_one_fetch() {
-		$this->assertSame( '', $this->visit() );
-		$this->visit();
-
-		$this->assertSame( 0, $this->requests, 'Visitors must never wait for Google.' );
-		$this->assertCount( 1, $this->events );
-
-		$this->run_background_jobs();
+	public function test_no_cache_is_fetched_for_the_first_visitor() {
 		$this->assertStringContainsString( self::CSS, $this->visit() );
+		$this->assertStringContainsString( self::CSS, $this->visit() );
+
+		$this->assertSame( 1, $this->requests );
+		$this->assertSame( 3, $this->timeout, 'The visitor waits three seconds at most.' );
+		$this->assertCount( 0, $this->events );
+	}
+
+	/**
+	 * Visitors arriving during the first fetch get the fallback rather than waiting too.
+	 */
+	public function test_other_visitors_do_not_wait_for_the_first_fetch() {
+		$this->during_request = function () {
+			$this->during_request = null;
+			$this->assertSame( '', $this->visit() );
+		};
+
+		$this->assertStringContainsString( self::CSS, $this->visit() );
+		$this->assertSame( 1, $this->requests );
 	}
 
 	/**
@@ -241,56 +256,43 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 	}
 
 	/**
-	 * A failure with nothing cached leaves the fallback in place.
-	 */
-	public function test_failure_with_no_cache_leaves_fallback_in_place() {
-		$this->response = false;
-		$this->visit();
-		$this->run_background_jobs();
-
-		$this->assertSame( '', $this->visit() );
-	}
-
-	/**
 	 * An object cache can drop the CSS but keep its status. The CSS is fetched again straight away.
 	 */
 	public function test_css_evicted_while_fresh_is_fetched_again() {
 		$this->visit();
-		$this->run_background_jobs();
 		unset( $this->transients[ 'ogf_external_font_css_' . md5( self::URL ) ] );
 
-		$this->assertSame( '', $this->visit() );
-		$this->assertCount( 1, $this->events );
+		$this->assertStringContainsString( self::CSS, $this->visit() );
+		$this->assertSame( 2, $this->requests );
+	}
 
-		$this->run_background_jobs();
+	/**
+	 * With nothing cached, a failure gives the fallback and is retried after five minutes.
+	 *
+	 * @dataProvider bad_responses
+	 *
+	 * @param string|false $response The bad response.
+	 */
+	public function test_failure_with_no_cache_uses_fallback_and_waits_five_minutes( $response ) {
+		$this->response = $response;
+		$this->assertSame( '', $this->visit() );
+
+		$this->now += 299;
+		$this->assertSame( '', $this->visit() );
+		$this->assertSame( 1, $this->requests, 'No retry before five minutes.' );
+
+		$this->now     += 2;
+		$this->response = self::CSS;
 		$this->assertStringContainsString( self::CSS, $this->visit() );
 	}
 
 	/**
-	 * With no CSS stored, the five-minute wait after a failure still applies.
+	 * Empty CSS stored by version 4.2.3 and earlier is replaced.
 	 */
-	public function test_failure_with_no_cache_still_waits_five_minutes() {
-		$this->response = false;
-		$this->visit();
-		$this->run_background_jobs();
-
-		$this->now += 299;
-		$this->visit();
-		$this->assertCount( 0, $this->events );
-
-		$this->now += 2;
-		$this->visit();
-		$this->assertCount( 1, $this->events );
-	}
-
-	/**
-	 * Empty CSS stored by version 4.2.3 and earlier is ignored.
-	 */
-	public function test_empty_css_stored_by_earlier_versions_is_ignored() {
+	public function test_empty_css_stored_by_earlier_versions_is_replaced() {
 		$this->transients[ 'ogf_external_font_css_' . md5( self::URL ) ] = array( "/* Cached: today */\n\n", $this->now + 100 );
 
-		$this->assertSame( '', $this->visit() );
-		$this->assertCount( 1, $this->events );
+		$this->assertStringContainsString( self::CSS, $this->visit() );
 	}
 
 	/**
@@ -305,7 +307,50 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 
 		$this->assertTrue( $fonts->refresh_stored_css( self::URL ) );
 		$this->assertSame( 1, $this->requests );
-		$this->assertTrue( $fonts->refresh_stored_css( self::URL ) );
+		$this->assertCount( 0, $this->cache, 'The lock is released.' );
+	}
+
+	/**
+	 * A request that gets the lock just after another has finished uses that result.
+	 */
+	public function test_refresh_is_skipped_if_another_has_just_finished() {
+		$this->visit();
+
+		$this->assertTrue( OGF_Fonts::get_instance()->refresh_stored_css( self::URL ) );
+		$this->assertSame( 1, $this->requests );
+		$this->assertCount( 0, $this->cache, 'The lock is released.' );
+	}
+
+	/**
+	 * A background job that was already waiting respects the five-minute wait after a visitor's fetch fails.
+	 */
+	public function test_waiting_background_job_respects_a_failed_page_fetch() {
+		$this->events[] = array( 'ogf_refresh_font_css', array( self::URL ), $this->now );
+		$this->response = false;
+		$this->visit();
+		$this->run_background_jobs();
+
+		$this->assertSame( 1, $this->requests );
+		$this->assertCount( 0, $this->cache, 'The lock is released.' );
+
+		$this->now += 301;
+		OGF_Fonts::get_instance()->refresh_stored_css( self::URL );
+		$this->assertSame( 2, $this->requests );
+	}
+
+	/**
+	 * Only a page with no CSS has the three-second limit. Background requests keep the usual five.
+	 */
+	public function test_short_time_limit_is_only_for_missing_css() {
+		$this->visit();
+		$this->assertSame( 3, $this->timeout );
+
+		$this->now += DAY_IN_SECONDS + 1;
+		$this->visit();
+		$this->assertSame( 1, $this->requests );
+		$this->run_background_jobs();
+		$this->assertSame( 2, $this->requests );
+		$this->assertSame( 5, $this->timeout );
 	}
 
 	/**
@@ -316,10 +361,12 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 	 */
 	private function visit_with_waiting_refresh( $waiting ) {
 		$this->visit();
+		$this->now += DAY_IN_SECONDS + 1;
+		$this->visit();
 		$this->events[0][2] = time() - $waiting;
 		$this->visit();
 
-		$this->assertSame( 0, $this->requests, 'Google is not contacted while the page is being built.' );
+		$this->assertSame( 1, $this->requests, 'Google is not contacted while the page is being built.' );
 		return false !== has_action( 'shutdown', array( OGF_Fonts::get_instance(), 'refresh_overdue_css' ) );
 	}
 
@@ -328,13 +375,14 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 	 */
 	public function test_overdue_refresh_runs_after_the_page() {
 		$this->assertTrue( $this->visit_with_waiting_refresh( 11 * 60 ) );
+		$this->response = self::CSS . '/* new */';
 
 		OGF_Fonts::get_instance()->refresh_overdue_css();
 		OGF_Fonts::get_instance()->refresh_overdue_css();
 
-		$this->assertSame( 1, $this->requests );
+		$this->assertSame( 2, $this->requests );
 		$this->assertCount( 0, $this->events );
-		$this->assertStringContainsString( self::CSS, $this->visit() );
+		$this->assertStringContainsString( '/* new */', $this->visit() );
 	}
 
 	/**
@@ -346,14 +394,14 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 	}
 
 	/**
-	 * A failed overdue refresh still waits five minutes before it is tried again.
+	 * A failed overdue refresh keeps the CSS and waits five minutes before it is tried again.
 	 */
 	public function test_failed_overdue_refresh_waits_before_retrying() {
-		$this->response = false;
 		$this->visit_with_waiting_refresh( 11 * 60 );
+		$this->response = false;
 		OGF_Fonts::get_instance()->refresh_overdue_css();
 
-		$this->assertSame( '', $this->visit() );
+		$this->assertStringContainsString( self::CSS, $this->visit() );
 		$this->assertCount( 0, $this->events );
 
 		$this->now += 301;
@@ -362,12 +410,13 @@ class FontLoadingRegressionTest extends OGF_Unit_TestCase {
 	}
 
 	/**
-	 * Trying out fonts in the Customizer doesn't queue background jobs.
+	 * Trying out fonts in the Customizer doesn't fetch or store CSS for fonts that may never be used.
 	 */
-	public function test_customizer_preview_does_not_schedule() {
+	public function test_customizer_preview_does_not_fetch_or_schedule() {
 		$this->preview = true;
-		$this->visit();
 
+		$this->assertSame( '', $this->visit() );
+		$this->assertSame( 0, $this->requests );
 		$this->assertCount( 0, $this->events );
 	}
 

@@ -238,15 +238,22 @@ class OGF_Fonts {
 	/**
 	 * Get contents from remote URL.
 	 *
-	 * @param string $url The Google Fonts URL.
+	 * @param string $url     The Google Fonts URL.
+	 * @param int    $timeout Seconds to wait for a response.
 	 *
 	 * @return string
 	 */
-	public function get_remote_url_contents( $url ) {
+	public function get_remote_url_contents( $url, $timeout = 5 ) {
 		$user_agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:108.0) Gecko/20100101 Firefox/108.0';
 
 		// Get the response.
-		$response = wp_remote_get( $url, array( 'user-agent' => $user_agent ) );
+		$response = wp_remote_get(
+			$url,
+			array(
+				'user-agent' => $user_agent,
+				'timeout'    => $timeout,
+			)
+		);
 
 		// Early exit if there was an error.
 		if ( is_wp_error( $response ) ) {
@@ -265,12 +272,12 @@ class OGF_Fonts {
 	/**
 	 * Get the stored CSS for the URL provided.
 	 *
-	 * This never contacts Google itself, so the page never waits for it. If the CSS is
-	 * missing or more than a day old, a background refresh is scheduled.
+	 * CSS more than a day old is still returned, and a background refresh is scheduled.
+	 * The page only waits for Google when there is no CSS at all.
 	 *
 	 * @param string $url The Google Fonts URL.
 	 *
-	 * @return string The last successful CSS, or an empty string if there is none.
+	 * @return string The CSS, or an empty string if there is none and it couldn't be fetched.
 	 */
 	public function stored_css( $url ) {
 		$url_to_id         = md5( $url );
@@ -284,8 +291,12 @@ class OGF_Fonts {
 		// The status is 'fresh' for a day after a success and 'failed' for five minutes after a failure.
 		// An object cache can drop the CSS before its status, so 'fresh' only counts if the CSS is there.
 		$status = get_transient( 'ogf_external_font_status_' . $url_to_id );
-		if ( false === $status || ( '' === $external_font_css && 'failed' !== $status ) ) {
-			$this->schedule_refresh( $url );
+		if ( '' !== $external_font_css ) {
+			if ( false === $status ) {
+				$this->schedule_refresh( $url );
+			}
+		} elseif ( 'failed' !== $status && ! is_customize_preview() && $this->refresh_stored_css( $url, 3 ) ) {
+			$external_font_css = (string) get_transient( 'ogf_external_font_css_' . $url_to_id );
 		}
 
 		return $external_font_css;
@@ -341,18 +352,27 @@ class OGF_Fonts {
 	/**
 	 * Request the CSS from Google and store it. Existing CSS is kept if the request fails.
 	 *
-	 * @param string $url The Google Fonts URL.
+	 * @param string $url     The Google Fonts URL.
+	 * @param int    $timeout Seconds to wait for a response.
 	 *
-	 * @return bool Whether new CSS was stored.
+	 * @return bool Whether there is up-to-date CSS stored.
 	 */
-	public function refresh_stored_css( $url ) {
+	public function refresh_stored_css( $url, $timeout = 5 ) {
 		$url_to_id = md5( $url );
 
 		if ( ! $this->acquire_lock( $url_to_id ) ) {
 			return false;
 		}
 
-		$contents = $this->get_remote_url_contents( $url );
+		// Another request may have finished while this one was waiting to start.
+		$status = get_transient( 'ogf_external_font_status_' . $url_to_id );
+		$stored = $this->is_font_css( get_transient( 'ogf_external_font_css_' . $url_to_id ) );
+		if ( 'failed' === $status || ( 'fresh' === $status && $stored ) ) {
+			$this->release_lock( $url_to_id );
+			return 'fresh' === $status;
+		}
+
+		$contents = $this->get_remote_url_contents( $url, $timeout );
 		$is_valid = $this->is_font_css( $contents );
 
 		if ( $is_valid ) {
@@ -394,6 +414,9 @@ class OGF_Fonts {
 			$locked = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND CAST(option_value AS UNSIGNED) < %d", time(), $name, time() - MINUTE_IN_SECONDS ) );
 		}
 		// phpcs:enable
+
+		// WordPress remembers missing options for the whole request. Forget them, so CSS stored by another request is seen.
+		wp_cache_delete( 'notoptions', 'options' );
 
 		return (bool) $locked;
 	}
